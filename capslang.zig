@@ -4,6 +4,10 @@ const windows = std.os.windows;
 pub const APP_NAME = "CapsLang";
 pub const BUFFER_SIZE = 128;
 pub const EXIT_KEY = 'L';
+pub const DESKFLOW_DESK_CLASS = [_]u16{
+    'D', 'e', 's', 'k', 'f', 'l',
+    'o', 'w', 'D', 'e', 's', 'k',
+};
 
 const W = windows;
 
@@ -77,6 +81,11 @@ pub const KBDLLHOOKSTRUCT = extern struct {
 
 const User32Api = struct {
     extern "user32" fn GetForegroundWindow() callconv(.winapi) ?HWND;
+    extern "user32" fn GetClassNameW(
+        hWnd: HWND,
+        lpClassName: [*]u16,
+        nMaxCount: i32,
+    ) callconv(.winapi) i32;
     extern "user32" fn CallNextHookEx(hhk: ?HHOOK, nCode: i32, wParam: WPARAM, lParam: LPARAM) callconv(.winapi) LRESULT;
     extern "user32" fn GetKeyState(nVirtKey: i32) callconv(.winapi) i16;
     extern "user32" fn PostMessageW(hWnd: ?HWND, msg: u32, wParam: WPARAM, lParam: LPARAM) callconv(.winapi) i32;
@@ -122,6 +131,18 @@ fn toUtf16Le(input: []const u8, buffer: *[BUFFER_SIZE:0]u16) !usize {
 pub const Window = struct {
     pub fn getForeground() ?HWND {
         return User32Api.GetForegroundWindow();
+    }
+
+    pub fn isDeskflowDesk(hwnd: HWND) bool {
+        var class_name: [BUFFER_SIZE]u16 = undefined;
+        const len = User32Api.GetClassNameW(hwnd, &class_name, BUFFER_SIZE);
+        if (len <= 0) {
+            return false;
+        }
+
+        const class_len: usize = @intCast(len);
+        return class_len == DESKFLOW_DESK_CLASS.len and
+            std.mem.eql(u16, class_name[0..class_len], DESKFLOW_DESK_CLASS[0..]);
     }
 
     pub fn postMessage(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) bool {
@@ -265,8 +286,10 @@ export fn keyboardHookProc(nCode: i32, wParam: WPARAM, lParam: LPARAM) callconv(
         if (ks.vkCode == VirtualKeys.CAPITAL and !Keyboard.isShiftPressed()) {
             if (wParam == Messages.KEYDOWN) {
                 if (Window.getForeground()) |hwnd| {
-                    _ = Keyboard.switchLayout(hwnd);
-                    return Flags.TRUE;
+                    if (!Window.isDeskflowDesk(hwnd)) {
+                        _ = Keyboard.switchLayout(hwnd);
+                        return Flags.TRUE;
+                    }
                 }
             }
         }
