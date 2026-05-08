@@ -1,0 +1,29 @@
+name: Codex Build
+
+on:
+  push:
+    branches:
+      - main
+      - "codex/**"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: Build Release
+        run: make build-release
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: capslang-windows-x86_64
+          path: zig-out/bin/capslang-windows-x86_64.zip
